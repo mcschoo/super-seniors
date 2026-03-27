@@ -1,3 +1,11 @@
-# Super Seniors - the Second Brain, Student Project
 
-Coming soon!
+  # BLE Attendance System Design
+
+  This is a code bundle for BLE Attendance System Design. 
+
+  ## Running the code
+
+  Run `npm i` to install the dependencies.
+
+  Run `npm run dev` to start the defv server.
+  
