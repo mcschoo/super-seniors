@@ -77,7 +77,7 @@ export function Broadcasting({ classroomId, classroomName, startTime, onStartSes
               {isLive ? "Broadcasting\nto students." : "Starting\nbroadcast…"}
             </h1>
 
-            <p className="text-slate-500 text-sm mb-10">Room 301 · BLE Beacon</p>
+            <p className="text-slate-500 text-sm mb-10">{classroomName} · BLE Beacon</p>
             {error && <p className="text-sm text-red-600 mb-6">{error}</p>}
 
             <div className="flex items-center gap-3 border-t border-slate-100 pt-8">

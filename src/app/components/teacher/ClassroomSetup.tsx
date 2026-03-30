@@ -442,7 +442,7 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
               type="text"
               value={classroomName}
               onChange={(e) => setClassroomName(e.target.value)}
-              placeholder="e.g., Computer Science 101, Room 301"
+              placeholder="e.g., REAL - CPSC4140 Live Classroom"
               className="w-full px-4 py-3 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-300 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-colors text-sm"
             />
           </div>

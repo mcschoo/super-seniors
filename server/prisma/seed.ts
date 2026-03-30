@@ -5,45 +5,18 @@ const prisma = new PrismaClient();
 
 const CLASSROOMS = [
   {
-    name: "Computer Science 101",
+    name: "REAL - CPSC4140 Live Classroom",
     students: [
-      { name: "Emma Johnson", studentId: "CS2024001" },
-      { name: "Liam Smith", studentId: "CS2024002" },
-      { name: "Olivia Williams", studentId: "CS2024003" },
-      { name: "Noah Brown", studentId: "CS2024004" },
-      { name: "Ava Davis", studentId: "CS2024005" },
-      { name: "Ethan Martinez", studentId: "CS2024006" },
+      { name: "Michael Schoonmaker", studentId: "CS2024001" },
     ],
   },
   {
-    name: "Mathematics 201",
+    name: "MOCK - Demo Practice Classroom",
     students: [
-      { name: "Sophia Garcia", studentId: "MA2024007" },
-      { name: "Mason Rodriguez", studentId: "MA2024008" },
-      { name: "Isabella Wilson", studentId: "MA2024009" },
-      { name: "James Anderson", studentId: "MA2024010" },
-      { name: "Mia Thomas", studentId: "MA2024011" },
-    ],
-  },
-  {
-    name: "Physics 301",
-    students: [
-      { name: "Alexander Taylor", studentId: "PH2024012" },
-      { name: "Charlotte Moore", studentId: "PH2024013" },
-      { name: "Benjamin Lee", studentId: "PH2024014" },
-      { name: "Amelia Harris", studentId: "PH2024015" },
-      { name: "Lucas Martin", studentId: "PH2024016" },
-      { name: "Harper Clark", studentId: "PH2024017" },
-      { name: "Henry Lewis", studentId: "PH2024018" },
-    ],
-  },
-  {
-    name: "English Literature 102",
-    students: [
-      { name: "Evelyn Walker", studentId: "EN2024019" },
-      { name: "Sebastian Hall", studentId: "EN2024020" },
-      { name: "Aria Young", studentId: "EN2024021" },
-      { name: "Jack Allen", studentId: "EN2024022" },
+      { name: "Michael Schoonmaker", studentId: "CS2024001" },
+      { name: "Elnur Gasimov", studentId: "CS2024002" },
+      { name: "Kyle Scannell", studentId: "CS2024003" },
+      { name: "Andrew Hwang", studentId: "CS2024004" },
     ],
   },
 ];
@@ -66,6 +39,14 @@ async function main() {
   });
   console.log(`  Teacher: ${teacher.username} (${teacher.id})`);
 
+  // Reset this teacher's classroom graph so seed output is deterministic.
+  await prisma.$transaction([
+    prisma.attendance.deleteMany({ where: { session: { classroom: { teacherId: teacher.id } } } }),
+    prisma.session.deleteMany({ where: { classroom: { teacherId: teacher.id } } }),
+    prisma.enrollment.deleteMany({ where: { classroom: { teacherId: teacher.id } } }),
+    prisma.classroom.deleteMany({ where: { teacherId: teacher.id } }),
+  ]);
+
   for (const cls of CLASSROOMS) {
     const classroom = await prisma.classroom.create({
       data: { name: cls.name, teacherId: teacher.id },
@@ -75,7 +56,7 @@ async function main() {
     for (const s of cls.students) {
       const student = await prisma.user.upsert({
         where: { username: s.studentId },
-        update: {},
+        update: { name: s.name, role: "STUDENT", studentId: s.studentId },
         create: {
           username: s.studentId,
           password: studentPassword,

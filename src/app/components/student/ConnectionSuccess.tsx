@@ -7,6 +7,8 @@ interface ConnectionSuccessProps {
 }
 
 export function ConnectionSuccess({ onContinue }: ConnectionSuccessProps) {
+  const classroomName = localStorage.getItem("classroomName") ?? "classroom";
+
   useEffect(() => {
     const timer = setTimeout(() => { onContinue(); }, 2200);
     return () => clearTimeout(timer);
@@ -44,7 +46,7 @@ export function ConnectionSuccess({ onContinue }: ConnectionSuccessProps) {
           className="text-white tracking-tight"
           style={{ fontSize: "2.5rem", fontWeight: 600, lineHeight: 1.1 }}
         >
-          Connected to<br />Classroom A
+          Connected to<br />{classroomName}
         </motion.h1>
 
         <motion.p
