@@ -1,0 +1,4 @@
+docker>=24.0
+docker-compose>=2.20
+node>=20.0
+npm>=10.0

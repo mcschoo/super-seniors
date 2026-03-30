@@ -1,15 +1,41 @@
 import { Eye, RefreshCw, QrCode, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
+import { api, API_BASE } from "../../lib/api";
 
 interface CodeDisplayProps {
+  sessionId: string;
   codeSequence: number[];
+  expiresAt: string | null;
   onRegenerateCode: () => void;
 }
 
-export function CodeDisplay({ codeSequence, onRegenerateCode }: CodeDisplayProps) {
+export function CodeDisplay({ sessionId, codeSequence, expiresAt, onRegenerateCode }: CodeDisplayProps) {
   const bubbles = Array.from({ length: 9 }, (_, i) => i);
   const [showQR, setShowQR] = useState(false);
+  const [qrUrl, setQrUrl] = useState("");
+  const [qrImg, setQrImg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const token = localStorage.getItem("token");
+  const expiresLabel = useMemo(() => (expiresAt ? new Date(expiresAt).toLocaleTimeString() : "Not generated"), [expiresAt]);
+
+  useEffect(() => () => { if (qrImg) URL.revokeObjectURL(qrImg); }, [qrImg]);
+
+  const openQr = async () => {
+    setShowQR(true);
+    setError(null);
+    if (!token) return setError("Missing auth token");
+    try {
+      const urlRes = await api<{ url: string }>(`/api/sessions/${sessionId}/qr-url`);
+      setQrUrl(urlRes.url);
+      const res = await fetch(`${API_BASE}/api/sessions/${sessionId}/qr`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error("Unable to load QR image");
+      const blob = await res.blob();
+      setQrImg(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "QR loading failed");
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -25,6 +51,7 @@ export function CodeDisplay({ codeSequence, onRegenerateCode }: CodeDisplayProps
             <p className="text-sm text-slate-500 mt-1">
               Students must select bubbles in the highlighted order
             </p>
+            <p className="text-xs text-slate-400 mt-1">Expires: {expiresLabel}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -35,7 +62,7 @@ export function CodeDisplay({ codeSequence, onRegenerateCode }: CodeDisplayProps
               Regenerate
             </button>
             <button
-              onClick={() => setShowQR(true)}
+              onClick={openQr}
               className="flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:border-slate-400 hover:text-slate-900 transition-colors"
             >
               <QrCode className="w-4 h-4" />
@@ -134,13 +161,19 @@ export function CodeDisplay({ codeSequence, onRegenerateCode }: CodeDisplayProps
             </button>
             <p className="text-xs text-slate-400 tracking-widest uppercase mb-2">QR Code</p>
             <h3 className="font-semibold text-slate-900 mb-1">Scan to connect</h3>
-            <p className="text-sm text-slate-500 mb-8">Students can scan this to connect to the classroom BLE beacon</p>
+            <p className="text-sm text-slate-500 mb-6">Students can scan this to connect to the classroom BLE beacon</p>
+            {qrUrl && (
+              <button
+                onClick={() => navigator.clipboard.writeText(qrUrl)}
+                className="mb-4 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 hover:border-slate-400"
+              >
+                Copy Link
+              </button>
+            )}
             <div className="flex items-center justify-center">
-              <img
-                src="https://api.qrserver.com/v1/create-qr-code/?size=480x480&data=https://example.com/classroom-beacon"
-                alt="QR Code"
-                className="w-full max-w-md"
-              />
+              {error && <p className="text-sm text-red-600">{error}</p>}
+              {!error && qrImg && <img src={qrImg} alt="QR Code" className="w-full max-w-md" />}
+              {!error && !qrImg && <p className="text-sm text-slate-500">Loading QR...</p>}
             </div>
           </div>
         </div>

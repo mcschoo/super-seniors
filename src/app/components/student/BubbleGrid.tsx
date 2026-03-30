@@ -1,39 +1,57 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { AlertCircle } from "lucide-react";
+import { api, ApiError } from "../../lib/api";
 
 interface BubbleGridProps {
+  sessionId: string;
   onSuccess: () => void;
 }
 
-export function BubbleGrid({ onSuccess }: BubbleGridProps) {
+export function BubbleGrid({ sessionId, onSuccess }: BubbleGridProps) {
   const [selectedBubbles, setSelectedBubbles] = useState<number[]>([]);
   const [attemptsLeft, setAttemptsLeft] = useState(3);
   const [isShaking, setIsShaking] = useState(false);
   const [showError, setShowError] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
-  const correctSequence = [1, 4, 7];
-
-  const handleBubbleClick = (index: number) => {
-    if (selectedBubbles.length >= 3 || selectedBubbles.includes(index)) return;
+  const handleBubbleClick = async (index: number) => {
+    if (selectedBubbles.length >= 3 || selectedBubbles.includes(index) || isSubmitting) return;
 
     const newSelected = [...selectedBubbles, index];
     setSelectedBubbles(newSelected);
 
     if (newSelected.length === 3) {
-      const isCorrect = newSelected.every((val, idx) => val === correctSequence[idx]);
-
-      if (isCorrect) {
-        setTimeout(() => { onSuccess(); }, 800);
-      } else {
+      setIsSubmitting(true);
+      try {
+        const res = await api<{ correct: boolean; attemptsRemaining?: number; message?: string }>(
+          `/api/sessions/${sessionId}/code/verify`,
+          { method: "POST", body: JSON.stringify({ sequence: newSelected }) },
+        );
+        if (res.correct) {
+          setMessage(res.message ?? "Attendance recorded");
+          setTimeout(() => { onSuccess(); }, 800);
+          return;
+        }
+        setAttemptsLeft(res.attemptsRemaining ?? Math.max(0, attemptsLeft - 1));
         setIsShaking(true);
         setShowError(true);
         setTimeout(() => {
           setIsShaking(false);
           setSelectedBubbles([]);
-          setAttemptsLeft((prev) => prev - 1);
           setTimeout(() => { setShowError(false); }, 400);
         }, 600);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) setAttemptsLeft(0);
+        setShowError(true);
+        setMessage(err instanceof Error ? err.message : "Verification failed");
+        setTimeout(() => {
+          setSelectedBubbles([]);
+          setShowError(false);
+        }, 800);
+      } finally {
+        setIsSubmitting(false);
       }
     }
   };
@@ -97,7 +115,7 @@ export function BubbleGrid({ onSuccess }: BubbleGridProps) {
                 className="mb-6 flex items-center gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-lg"
               >
                 <AlertCircle className="w-4 h-4 text-red-500 shrink-0" strokeWidth={1.5} />
-                <span className="text-sm text-red-700">Incorrect sequence. Try again.</span>
+                <span className="text-sm text-red-700">{message ?? "Incorrect sequence. Try again."}</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -162,7 +180,7 @@ export function BubbleGrid({ onSuccess }: BubbleGridProps) {
                 exit={{ opacity: 0 }}
                 className="mt-8 text-center"
               >
-                <p className="text-sm text-slate-500">Verifying sequence…</p>
+                <p className="text-sm text-slate-500">{isSubmitting ? "Verifying sequence…" : message ?? "Sequence submitted"}</p>
               </motion.div>
             )}
           </AnimatePresence>

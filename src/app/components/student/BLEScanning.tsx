@@ -1,15 +1,16 @@
 import { useState, useEffect } from "react";
 import { Bluetooth, Loader2, Wifi } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { api } from "../../lib/api";
 
 interface Device {
-  id: string;
+  id: string; // sessionId
   name: string;
   room: string;
 }
 
 interface BLEScanningProps {
-  onConnect: () => void;
+  onConnect: (sessionId: string, classroomName: string) => void;
 }
 
 export function BLEScanning({ onConnect }: BLEScanningProps) {
@@ -17,23 +18,32 @@ export function BLEScanning({ onConnect }: BLEScanningProps) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDevices([
-        { id: "1", name: "Classroom A", room: "Room 301" },
-        { id: "2", name: "Classroom B", room: "Room 302" },
-        { id: "3", name: "Classroom C", room: "Room 303" },
-      ]);
-      setScanning(false);
-    }, 2000);
-    return () => clearTimeout(timer);
+    let mounted = true;
+    api<{ beacons: Array<{ sessionId: string; classroomName: string; bleBeaconId: string }> }>("/api/beacons/discover")
+      .then((res) => {
+        if (!mounted) return;
+        setDevices(res.beacons.map((b) => ({ id: b.sessionId, name: b.classroomName, room: b.bleBeaconId.slice(0, 8) })));
+      })
+      .catch((err) => mounted && setError(err instanceof Error ? err.message : "Discovery failed"))
+      .finally(() => mounted && setScanning(false));
+    return () => { mounted = false; };
   }, []);
 
-  const handleConnect = (deviceId: string) => {
+  const handleConnect = async (deviceId: string) => {
     setSelectedDevice(deviceId);
     setConnecting(true);
-    setTimeout(() => { onConnect(); }, 1400);
+    setError(null);
+    try {
+      const connected = await api<{ connected: boolean; sessionId: string }>(`/api/sessions/${deviceId}/connect`, { method: "POST" });
+      const classroomName = devices.find((d) => d.id === deviceId)?.name ?? "Classroom";
+      onConnect(connected.sessionId, classroomName);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to connect");
+      setConnecting(false);
+    }
   };
 
   return (
@@ -46,6 +56,7 @@ export function BLEScanning({ onConnect }: BLEScanningProps) {
         <div className="w-full max-w-md">
           {/* Status header */}
           <div className="mb-10">
+            {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
             <div className="flex items-center gap-3 mb-4">
               <Bluetooth
                 className={`w-5 h-5 ${scanning ? "text-blue-500" : "text-slate-900"}`}

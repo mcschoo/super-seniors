@@ -17,8 +17,11 @@ export function TeacherFlow() {
   const [classroomName, setClassroomName] = useState("");
   const [students, setStudents] = useState<Student[]>([]);
   const [startTime, setStartTime] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [classroomId, setClassroomId] = useState("");
 
-  const handleSetupComplete = (name: string, studentList: Student[], time: string) => {
+  const handleSetupComplete = (id: string, name: string, studentList: Student[], time: string) => {
+    setClassroomId(id);
     setClassroomName(name);
     setStudents(studentList);
     setStartTime(time);
@@ -27,13 +30,24 @@ export function TeacherFlow() {
 
   return (
     <div className="min-h-screen bg-white">
-      {step === "login" && <LoginScreen role="teacher" onLogin={() => setStep("setup")} />}
+      {step === "login" && <LoginScreen role="teacher" onLogin={(_user) => setStep("setup")} />}
       {step === "setup" && <ClassroomSetup onComplete={handleSetupComplete} />}
       {step === "broadcasting" && (
-        <Broadcasting onStartSession={() => setStep("dashboard")} />
+        <Broadcasting
+          classroomId={classroomId}
+          classroomName={classroomName}
+          startTime={startTime}
+          onStartSession={({ sessionId, classroomId }) => {
+            setSessionId(sessionId);
+            setClassroomId(classroomId);
+            setStep("dashboard");
+          }}
+        />
       )}
       {step === "dashboard" && (
         <TeacherDashboard 
+          sessionId={sessionId}
+          classroomId={classroomId}
           classroomName={classroomName} 
           registeredStudents={students} 
           startTime={startTime}

@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+}
+
+enum AttendanceStatus {
+  ATTENDING
+  NOT_ATTENDING
+}
+
+enum CheckInMethod {
+  BUBBLE_CODE
+  QR_CODE
+  BLE_AUTO
+  MANUAL
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  role      Role
+  name      String
+  studentId String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollments Enrollment[]
+  classrooms  Classroom[]  @relation("TeacherClassrooms")
+
+  @@index([role])
+}
+
+model Classroom {
+  id        String   @id @default(cuid())
+  name      String
+  teacherId String
+  teacher   User     @relation("TeacherClassrooms", fields: [teacherId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollments Enrollment[]
+  sessions    Session[]
+
+  @@index([teacherId])
+}
+
+model Enrollment {
+  id          String    @id @default(cuid())
+  studentId   String
+  classroomId String
+  student     User      @relation(fields: [studentId], references: [id])
+  classroom   Classroom @relation(fields: [classroomId], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@unique([studentId, classroomId])
+  @@index([classroomId])
+}
+
+model Session {
+  id            String    @id @default(cuid())
+  classroomId   String
+  classroom     Classroom @relation(fields: [classroomId], references: [id])
+  startTime     DateTime
+  endTime       DateTime?
+  bleBeaconId   String?
+  codeSequence  Int[]
+  codeExpiresAt DateTime?
+  isLive        Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+
+  attendances Attendance[]
+
+  @@index([classroomId])
+  @@index([isLive])
+}
+
+model Attendance {
+  id              String           @id @default(cuid())
+  sessionId       String
+  studentId       String
+  session         Session          @relation(fields: [sessionId], references: [id])
+  status          AttendanceStatus @default(NOT_ATTENDING)
+  method          CheckInMethod?
+  checkedInAt     DateTime?
+  markedByTeacher Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([sessionId, studentId])
+  @@index([sessionId, status])
+  @@index([studentId, createdAt])
+}

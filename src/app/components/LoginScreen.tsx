@@ -1,20 +1,39 @@
 import { useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
+import { api } from "../lib/api";
 
 interface LoginScreenProps {
   role: "student" | "teacher";
-  onLogin: () => void;
+  onLogin: (payload: { id: string; username: string; role: "STUDENT" | "TEACHER"; name: string }) => void;
 }
 
 export function LoginScreen({ role, onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setIsLoading(true);
-    setTimeout(() => { onLogin(); }, 900);
+    try {
+      const data = await api<{ user: { id: string; username: string; role: "STUDENT" | "TEACHER"; name: string }; token: string }>(
+        "/api/auth/login",
+        { method: "POST", body: JSON.stringify({ username, password }) },
+      );
+      if ((role === "student" && data.user.role !== "STUDENT") || (role === "teacher" && data.user.role !== "TEACHER")) {
+        throw new Error(`Please sign in with a ${role} account.`);
+      }
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("userId", data.user.id);
+      localStorage.setItem("userRole", data.user.role);
+      onLogin(data.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to sign in");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -35,6 +54,7 @@ export function LoginScreen({ role, onLogin }: LoginScreenProps) {
           </h1>
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {error && <p className="text-sm text-red-600">{error}</p>}
             <div>
               <label htmlFor="username" className="block text-sm font-medium text-slate-700 mb-1.5">
                 Username
@@ -84,9 +104,7 @@ export function LoginScreen({ role, onLogin }: LoginScreenProps) {
             </button>
           </form>
 
-          <p className="mt-6 text-xs text-slate-400 text-center">
-            Demo: any username and password will work
-          </p>
+          <p className="mt-6 text-xs text-slate-400 text-center">Use seeded credentials from deploy notebook</p>
         </div>
       </div>
     </div>

@@ -1,25 +1,44 @@
 import { useEffect, useState } from "react";
 import { Bluetooth, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
+import { api } from "../../lib/api";
 
 interface BroadcastingProps {
-  onStartSession: () => void;
+  classroomId: string;
+  classroomName: string;
+  startTime: string;
+  onStartSession: (payload: { sessionId: string; classroomId: string }) => void;
 }
 
-export function Broadcasting({ onStartSession }: BroadcastingProps) {
+export function Broadcasting({ classroomId, classroomName, startTime, onStartSession }: BroadcastingProps) {
   const [isLive, setIsLive] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => { setIsLive(true); }, 1500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (isLive) {
-      const timer = setTimeout(() => { onStartSession(); }, 2200);
-      return () => clearTimeout(timer);
-    }
-  }, [isLive, onStartSession]);
+    let mounted = true;
+    (async () => {
+      try {
+        const classroomRes = await api<{ classrooms: Array<{ id: string; name: string }> }>("/api/classrooms");
+        const classroom = classroomRes.classrooms.find((c) => c.id === classroomId) ?? classroomRes.classrooms.find((c) => c.name === classroomName) ?? classroomRes.classrooms[0];
+        if (!classroom) throw new Error("No classroom found for this teacher.");
+        const session = await api<{ sessionId: string }>("/api/sessions", {
+          method: "POST",
+          body: JSON.stringify({ classroomId: classroom.id, startTime: new Date().toISOString() }),
+        });
+        await api(`/api/sessions/${session.sessionId}/beacon/start`, { method: "POST" });
+        if (!mounted) return;
+        localStorage.setItem("sessionId", session.sessionId);
+        localStorage.setItem("classroomId", classroom.id);
+        localStorage.setItem("classroomName", classroom.name);
+        setIsLive(true);
+        setTimeout(() => onStartSession({ sessionId: session.sessionId, classroomId: classroom.id }), 800);
+      } catch (err) {
+        if (!mounted) return;
+        setError(err instanceof Error ? err.message : "Unable to start broadcasting");
+      }
+    })();
+    return () => { mounted = false; };
+  }, [classroomId, classroomName, onStartSession, startTime]);
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -59,6 +78,7 @@ export function Broadcasting({ onStartSession }: BroadcastingProps) {
             </h1>
 
             <p className="text-slate-500 text-sm mb-10">Room 301 · BLE Beacon</p>
+            {error && <p className="text-sm text-red-600 mb-6">{error}</p>}
 
             <div className="flex items-center gap-3 border-t border-slate-100 pt-8">
               {isLive ? (

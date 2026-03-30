@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Users, Plus, Trash2, CheckCircle, Building2, ChevronRight, Clock, AlertTriangle } from "lucide-react";
+import { api } from "../../lib/api";
 
 // ─── Scroll Wheel Column ────────────────────────────────────────────────────
 
@@ -187,58 +188,9 @@ interface Student {
 }
 
 interface ClassroomSetupProps {
-  onComplete: (classroomName: string, students: Student[], startTime: string) => void;
+  onComplete: (classroomId: string, classroomName: string, students: Student[], startTime: string) => void;
 }
-
-// Pre-existing classrooms with fake students
-const PRE_EXISTING_CLASSROOMS = [
-  {
-    id: "1",
-    name: "Computer Science 101",
-    students: [
-      { id: "1", name: "Emma Johnson", studentId: "CS2024001" },
-      { id: "2", name: "Liam Smith", studentId: "CS2024002" },
-      { id: "3", name: "Olivia Williams", studentId: "CS2024003" },
-      { id: "4", name: "Noah Brown", studentId: "CS2024004" },
-      { id: "5", name: "Ava Davis", studentId: "CS2024005" },
-      { id: "6", name: "Ethan Martinez", studentId: "CS2024006" },
-    ],
-  },
-  {
-    id: "2",
-    name: "Mathematics 201",
-    students: [
-      { id: "7", name: "Sophia Garcia", studentId: "MA2024007" },
-      { id: "8", name: "Mason Rodriguez", studentId: "MA2024008" },
-      { id: "9", name: "Isabella Wilson", studentId: "MA2024009" },
-      { id: "10", name: "James Anderson", studentId: "MA2024010" },
-      { id: "11", name: "Mia Thomas", studentId: "MA2024011" },
-    ],
-  },
-  {
-    id: "3",
-    name: "Physics 301",
-    students: [
-      { id: "12", name: "Alexander Taylor", studentId: "PH2024012" },
-      { id: "13", name: "Charlotte Moore", studentId: "PH2024013" },
-      { id: "14", name: "Benjamin Lee", studentId: "PH2024014" },
-      { id: "15", name: "Amelia Harris", studentId: "PH2024015" },
-      { id: "16", name: "Lucas Martin", studentId: "PH2024016" },
-      { id: "17", name: "Harper Clark", studentId: "PH2024017" },
-      { id: "18", name: "Henry Lewis", studentId: "PH2024018" },
-    ],
-  },
-  {
-    id: "4",
-    name: "English Literature 102",
-    students: [
-      { id: "19", name: "Evelyn Walker", studentId: "EN2024019" },
-      { id: "20", name: "Sebastian Hall", studentId: "EN2024020" },
-      { id: "21", name: "Aria Young", studentId: "EN2024021" },
-      { id: "22", name: "Jack Allen", studentId: "EN2024022" },
-    ],
-  },
-];
+type ClassroomListItem = { id: string; name: string; studentCount: number };
 
 export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
   const [mode, setMode] = useState<"select" | "create">("select");
@@ -247,8 +199,10 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
   const [newStudentName, setNewStudentName] = useState("");
   const [newStudentId, setNewStudentId] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
-  const [classrooms, setClassrooms] = useState(PRE_EXISTING_CLASSROOMS);
+  const [classrooms, setClassrooms] = useState<ClassroomListItem[]>([]);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Time picker state
   const [hour, setHour] = useState(9);
@@ -257,15 +211,39 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
 
   const formattedTime = `${hour}:${String(minute).padStart(2, "0")} ${period}`;
 
-  const handleSelectClassroom = (classroom: typeof PRE_EXISTING_CLASSROOMS[0]) => {
-    onComplete(classroom.name, classroom.students, formattedTime);
+  useEffect(() => {
+    setLoading(true);
+    api<{ classrooms: Array<{ id: string; name: string; studentCount: number }> }>("/api/classrooms")
+      .then((res) => setClassrooms(res.classrooms))
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load classrooms"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSelectClassroom = async (classroom: ClassroomListItem) => {
+    try {
+      setLoading(true);
+      const detail = await api<{ id: string; name: string; students: Student[] }>(`/api/classrooms/${classroom.id}`);
+      onComplete(detail.id, detail.name, detail.students, formattedTime);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load classroom");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDeleteClassroom = (id: string, e: React.MouseEvent) => {
+  const handleDeleteClassroom = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (deleteConfirmId === id) {
-      setClassrooms((prev) => prev.filter((c) => c.id !== id));
-      setDeleteConfirmId(null);
+      try {
+        setLoading(true);
+        await api(`/api/classrooms/${id}`, { method: "DELETE" });
+        setClassrooms((prev) => prev.filter((c) => c.id !== id));
+        setDeleteConfirmId(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Delete failed");
+      } finally {
+        setLoading(false);
+      }
     } else {
       setDeleteConfirmId(id);
     }
@@ -295,7 +273,7 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
     setStudents(students.filter((s) => s.id !== id));
   };
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     if (!classroomName.trim()) {
       alert("Please enter a classroom name");
       return;
@@ -304,7 +282,21 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
       alert("Please add at least one student");
       return;
     }
-    onComplete(classroomName, students, formattedTime);
+    try {
+      setLoading(true);
+      const created = await api<{ id: string; name: string; students: Student[] }>("/api/classrooms", {
+        method: "POST",
+        body: JSON.stringify({
+          name: classroomName,
+          students: students.map((s) => ({ name: s.name, studentId: s.studentId })),
+        }),
+      });
+      onComplete(created.id, created.name, created.students, formattedTime);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Create failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const canComplete = classroomName.trim() && students.length > 0;
@@ -324,6 +316,8 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
             >
               Select a classroom.
             </h1>
+            {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+            {loading && <p className="mb-4 text-sm text-slate-500">Loading…</p>}
 
             {classrooms.length === 0 && (
               <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl">
@@ -379,7 +373,7 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
                             {classroom.name}
                           </p>
                           <p className="text-xs text-slate-400 mt-0.5">
-                            {classroom.students.length} student{classroom.students.length !== 1 ? "s" : ""}
+                            {classroom.studentCount} student{classroom.studentCount !== 1 ? "s" : ""}
                           </p>
                         </div>
                         <div className="flex items-center gap-1">
@@ -429,6 +423,7 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
               Create a classroom.
             </h1>
           </div>
+          {error && <p className="text-sm text-red-600">{error}</p>}
 
           {/* Back */}
           <button
