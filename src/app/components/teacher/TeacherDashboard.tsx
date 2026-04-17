@@ -68,6 +68,28 @@ export function TeacherDashboard({ sessionId, classroomId, classroomName, regist
     return () => clearInterval(id);
   }, [sessionId]);
 
+  // Wireframe: simulate 3 students joining the session at staggered intervals.
+  useEffect(() => {
+    if (!sessionId) return;
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
+    for (let i = 0; i < 3; i++) {
+      const delay = 4000 + i * 6000 + Math.random() * 2000;
+      timeouts.push(setTimeout(() => {
+        setStudents((prev) => {
+          const absent = prev.filter((s) => s.status === "not-attending");
+          if (absent.length === 0) return prev;
+          const pick = absent[Math.floor(Math.random() * absent.length)];
+          return prev.map((s) =>
+            s.id === pick.id
+              ? { ...s, status: "attending", timestamp: new Date().toLocaleTimeString() }
+              : s,
+          );
+        });
+      }, delay));
+    }
+    return () => timeouts.forEach(clearTimeout);
+  }, [sessionId]);
+
   const handleExit = async () => {
     try {
       if (sessionId) await api(`/api/sessions/${sessionId}/beacon/stop`, { method: "POST" });

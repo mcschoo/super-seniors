@@ -16,6 +16,11 @@ interface MockStudent {
   id: string;
   name: string;
   studentId: string;
+  // Deterministic per-student analytics so summary cards and detail panels agree.
+  cumulativeRate: number; // 0-100
+  consecutiveAbsences: number; // 0+
+  lateMin: number; // 0 = on time, >0 = late by N minutes on latest session
+  lastSeen: string; // human-readable "Mar 31" etc.
 }
 
 interface MockClassroom {
@@ -40,26 +45,26 @@ const store = {
       id: "cls-1",
       name: "CPSC 4140 — Software Engineering",
       students: [
-        { id: "s1", name: "Alex Rivera", studentId: "A12345" },
-        { id: "s2", name: "Jordan Chen", studentId: "A12346" },
-        { id: "s3", name: "Maya Patel", studentId: "A12347" },
-        { id: "s4", name: "Sam Williams", studentId: "A12348" },
-        { id: "s5", name: "Taylor Brooks", studentId: "A12349" },
-        { id: "s6", name: "Casey Morgan", studentId: "A12350" },
-        { id: "s7", name: "Jamie Lee", studentId: "A12351" },
-        { id: "s8", name: "Riley Thompson", studentId: "A12352" },
+        { id: "s1", name: "Alex Rivera", studentId: "A12345", cumulativeRate: 95, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 14" },
+        { id: "s2", name: "Jordan Chen", studentId: "A12346", cumulativeRate: 88, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 14" },
+        { id: "s3", name: "Maya Patel", studentId: "A12347", cumulativeRate: 72, consecutiveAbsences: 0, lateMin: 4, lastSeen: "Apr 14" },
+        { id: "s4", name: "Sam Williams", studentId: "A12348", cumulativeRate: 68, consecutiveAbsences: 2, lateMin: 0, lastSeen: "Apr 7" },
+        { id: "s5", name: "Taylor Brooks", studentId: "A12349", cumulativeRate: 82, consecutiveAbsences: 0, lateMin: 7, lastSeen: "Apr 14" },
+        { id: "s6", name: "Casey Morgan", studentId: "A12350", cumulativeRate: 58, consecutiveAbsences: 3, lateMin: 0, lastSeen: "Apr 2" },
+        { id: "s7", name: "Jamie Lee", studentId: "A12351", cumulativeRate: 90, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 14" },
+        { id: "s8", name: "Riley Thompson", studentId: "A12352", cumulativeRate: 64, consecutiveAbsences: 2, lateMin: 11, lastSeen: "Apr 9" },
       ],
     },
     {
       id: "cls-2",
       name: "CPSC 3120 — Data Structures",
       students: [
-        { id: "s9", name: "Avery Davis", studentId: "A22301" },
-        { id: "s10", name: "Drew Kim", studentId: "A22302" },
-        { id: "s11", name: "Morgan Clark", studentId: "A22303" },
-        { id: "s12", name: "Quinn Foster", studentId: "A22304" },
-        { id: "s13", name: "Sage Mitchell", studentId: "A22305" },
-        { id: "s14", name: "Dakota Hayes", studentId: "A22306" },
+        { id: "s9", name: "Avery Davis", studentId: "A22301", cumulativeRate: 92, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 15" },
+        { id: "s10", name: "Drew Kim", studentId: "A22302", cumulativeRate: 70, consecutiveAbsences: 2, lateMin: 0, lastSeen: "Apr 8" },
+        { id: "s11", name: "Morgan Clark", studentId: "A22303", cumulativeRate: 85, consecutiveAbsences: 0, lateMin: 3, lastSeen: "Apr 15" },
+        { id: "s12", name: "Quinn Foster", studentId: "A22304", cumulativeRate: 60, consecutiveAbsences: 3, lateMin: 0, lastSeen: "Apr 1" },
+        { id: "s13", name: "Sage Mitchell", studentId: "A22305", cumulativeRate: 78, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 15" },
+        { id: "s14", name: "Dakota Hayes", studentId: "A22306", cumulativeRate: 88, consecutiveAbsences: 0, lateMin: 0, lastSeen: "Apr 15" },
       ],
     },
   ] as MockClassroom[],
@@ -149,10 +154,14 @@ async function mockFetch(path: string, init: RequestInit = {}): Promise<unknown>
 
   if (method === "POST" && pathPart === "/api/classrooms") {
     const id = genId();
-    const students = (body.students ?? []).map((s: { name: string; studentId: string }, i: number) => ({
+    const students: MockStudent[] = (body.students ?? []).map((s: { name: string; studentId: string }, i: number) => ({
       id: `${id}-s${i}`,
       name: s.name,
       studentId: s.studentId,
+      cumulativeRate: 80,
+      consecutiveAbsences: 0,
+      lateMin: 0,
+      lastSeen: "—",
     }));
     const cls: MockClassroom = { id, name: body.name, students };
     store.classrooms.push(cls);
@@ -288,14 +297,21 @@ async function mockFetch(path: string, init: RequestInit = {}): Promise<unknown>
   // ── Analytics summary ───────────────────────────────────────────────────
   if ((m = matchRoute("/api/classrooms/:classroomId/analytics/summary", pathPart)) && method === "GET") {
     const cls = store.classrooms.find((c) => c.id === m!.params.classroomId);
+    const students = cls?.students ?? [];
+    const atRiskCount = students.filter((s) => s.cumulativeRate < 75).length;
+    const consecutiveAbsences = students.filter((s) => s.consecutiveAbsences >= 2).length;
+    const lateArrivals = students.filter((s) => s.lateMin > 0).length;
+    const avgRate = students.length
+      ? students.reduce((sum, s) => sum + s.cumulativeRate, 0) / students.length
+      : 0;
     return {
-      attendanceRate: 87.5,
+      attendanceRate: Math.round(avgRate * 10) / 10,
       attendanceRateChange: 2.3,
-      totalStudents: cls?.students.length ?? 8,
-      lateArrivals: 2,
-      avgStudentsPerSession: 6.8,
-      atRiskCount: 1,
-      consecutiveAbsences: 1,
+      totalStudents: students.length,
+      lateArrivals,
+      avgStudentsPerSession: Math.round((students.length * avgRate) / 10) / 10,
+      atRiskCount,
+      consecutiveAbsences,
       checkInVelocityMedian: 45,
     };
   }
@@ -333,24 +349,34 @@ async function mockFetch(path: string, init: RequestInit = {}): Promise<unknown>
   if ((m = matchRoute("/api/classrooms/:classroomId/analytics/students", pathPart)) && method === "GET") {
     const filter = query.filter as string;
     const cls = store.classrooms.find((c) => c.id === m!.params.classroomId) ?? store.classrooms[0];
-    const allStudents = cls.students.map((s, i) => {
-      const rate = 60 + Math.round(Math.random() * 35);
-      return {
-        id: s.id,
-        name: s.name,
-        studentId: s.studentId,
-        meta: filter === "late" ? `+${2 + i} min` : filter === "consecutive" ? `${i < 2 ? 3 : 2} in a row` : `${rate}%`,
-        badge: filter === "atRisk" ? `${Math.round(75 - rate)}% below threshold` : filter === "consecutive" ? "Last seen Apr 7" : filter === "late" ? `${2 + i} min late` : rate >= 85 ? "Excellent" : rate < 75 ? "At-Risk" : "Good",
-        cumulativeRate: rate,
-      };
+
+    const filteredStudents = cls.students.filter((s) => {
+      if (filter === "total") return true;
+      if (filter === "late") return s.lateMin > 0;
+      if (filter === "atRisk") return s.cumulativeRate < 75;
+      if (filter === "consecutive") return s.consecutiveAbsences >= 2;
+      return true;
     });
-    const filtered =
-      filter === "total" ? allStudents
-        : filter === "late" ? allStudents.slice(0, 2)
-          : filter === "atRisk" ? allStudents.filter((s) => s.cumulativeRate < 75)
-            : filter === "consecutive" ? allStudents.slice(0, 2)
-              : allStudents;
-    return { students: filtered };
+
+    const rows = filteredStudents.map((s) => ({
+      id: s.id,
+      name: s.name,
+      studentId: s.studentId,
+      meta:
+        filter === "late" ? `+${s.lateMin} min`
+          : filter === "consecutive" ? `${s.consecutiveAbsences} in a row`
+            : `${s.cumulativeRate}%`,
+      badge:
+        filter === "atRisk" ? `${Math.round(75 - s.cumulativeRate)}% below threshold`
+          : filter === "consecutive" ? `Last seen ${s.lastSeen}`
+            : filter === "late" ? `${s.lateMin} min late`
+              : s.cumulativeRate >= 85 ? "Excellent"
+                : s.cumulativeRate < 75 ? "At-Risk"
+                  : "Good",
+      cumulativeRate: s.cumulativeRate,
+    }));
+
+    return { students: rows };
   }
 
   throw new ApiError(404, `Mock: no handler for ${method} ${pathPart}`);
