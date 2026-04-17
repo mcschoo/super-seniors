@@ -1,7 +1,7 @@
 import { Eye, RefreshCw, QrCode, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "motion/react";
-import { api, API_BASE } from "../../lib/api";
+import { api } from "../../lib/api";
 
 interface CodeDisplayProps {
   sessionId: string;
@@ -14,24 +14,15 @@ export function CodeDisplay({ sessionId, codeSequence, expiresAt, onRegenerateCo
   const bubbles = Array.from({ length: 9 }, (_, i) => i);
   const [showQR, setShowQR] = useState(false);
   const [qrUrl, setQrUrl] = useState("");
-  const [qrImg, setQrImg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const token = localStorage.getItem("token");
   const expiresLabel = useMemo(() => (expiresAt ? new Date(expiresAt).toLocaleTimeString() : "Not generated"), [expiresAt]);
-
-  useEffect(() => () => { if (qrImg) URL.revokeObjectURL(qrImg); }, [qrImg]);
 
   const openQr = async () => {
     setShowQR(true);
     setError(null);
-    if (!token) return setError("Missing auth token");
     try {
       const urlRes = await api<{ url: string }>(`/api/sessions/${sessionId}/qr-url`);
       setQrUrl(urlRes.url);
-      const res = await fetch(`${API_BASE}/api/sessions/${sessionId}/qr`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error("Unable to load QR image");
-      const blob = await res.blob();
-      setQrImg(URL.createObjectURL(blob));
     } catch (err) {
       setError(err instanceof Error ? err.message : "QR loading failed");
     }
@@ -172,8 +163,13 @@ export function CodeDisplay({ sessionId, codeSequence, expiresAt, onRegenerateCo
             )}
             <div className="flex items-center justify-center">
               {error && <p className="text-sm text-red-600">{error}</p>}
-              {!error && qrImg && <img src={qrImg} alt="QR Code" className="w-full max-w-md" />}
-              {!error && !qrImg && <p className="text-sm text-slate-500">Loading QR...</p>}
+              {!error && (
+                <div className="w-64 h-64 border-2 border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center bg-slate-50">
+                  <QrCode className="w-16 h-16 text-slate-300 mb-3" strokeWidth={1} />
+                  <p className="text-sm text-slate-400 font-medium">QR Code Placeholder</p>
+                  <p className="text-xs text-slate-300 mt-1">Wireframe mode</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

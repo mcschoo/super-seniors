@@ -22,9 +22,6 @@ export function LoginScreen({ role, onLogin }: LoginScreenProps) {
         "/api/auth/login",
         { method: "POST", body: JSON.stringify({ username, password }) },
       );
-      if ((role === "student" && data.user.role !== "STUDENT") || (role === "teacher" && data.user.role !== "TEACHER")) {
-        throw new Error(`Please sign in with a ${role} account.`);
-      }
       localStorage.setItem("token", data.token);
       localStorage.setItem("userId", data.user.id);
       localStorage.setItem("userRole", data.user.role);

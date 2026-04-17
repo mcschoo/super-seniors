@@ -1,183 +1,7 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Users, Plus, Trash2, CheckCircle, Building2, ChevronRight, Clock, AlertTriangle } from "lucide-react";
+import { Users, Plus, Trash2, CheckCircle, Building2, ChevronRight, AlertTriangle } from "lucide-react";
 import { api } from "../../lib/api";
-
-// ─── Scroll Wheel Column ────────────────────────────────────────────────────
-
-const ITEM_H = 40;
-const VISIBLE = 5;
-
-interface WheelColumnProps {
-  items: string[];
-  selectedIndex: number;
-  onChange: (index: number) => void;
-  width?: number;
-}
-
-function WheelColumn({ items, selectedIndex, onChange, width = 64 }: WheelColumnProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const settling = useRef(false);
-
-  // Scroll to selected on mount and when selectedIndex changes externally
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.scrollTop = selectedIndex * ITEM_H;
-  }, []);
-
-  const settle = useCallback(() => {
-    const el = ref.current;
-    if (!el || settling.current) return;
-    settling.current = true;
-    const raw = el.scrollTop / ITEM_H;
-    const snapped = Math.max(0, Math.min(items.length - 1, Math.round(raw)));
-    el.scrollTo({ top: snapped * ITEM_H, behavior: "smooth" });
-    onChange(snapped);
-    setTimeout(() => { settling.current = false; }, 300);
-  }, [items.length, onChange]);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const onScroll = () => {
-      clearTimeout(timer);
-      timer = setTimeout(settle, 120);
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => { el.removeEventListener("scroll", onScroll); clearTimeout(timer); };
-  }, [settle]);
-
-  const goTo = (i: number) => {
-    const el = ref.current;
-    if (!el) return;
-    el.scrollTo({ top: i * ITEM_H, behavior: "smooth" });
-    onChange(i);
-  };
-
-  const padCount = Math.floor(VISIBLE / 2);
-
-  return (
-    <div className="relative overflow-hidden" style={{ width, height: ITEM_H * VISIBLE }}>
-      {/* Top fade */}
-      <div className="absolute inset-x-0 top-0 z-10 pointer-events-none" style={{
-        height: padCount * ITEM_H,
-        background: "linear-gradient(to bottom, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 100%)",
-      }} />
-      {/* Bottom fade */}
-      <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none" style={{
-        height: padCount * ITEM_H,
-        background: "linear-gradient(to top, rgba(255,255,255,1) 0%, rgba(255,255,255,0) 100%)",
-      }} />
-      {/* Selection highlight */}
-      <div className="absolute inset-x-0 z-0 bg-blue-50 border-y border-blue-200 pointer-events-none"
-        style={{ top: padCount * ITEM_H, height: ITEM_H }} />
-      {/* Scroll container */}
-      <div
-        ref={ref}
-        style={{ scrollbarWidth: "none", scrollSnapType: "y mandatory" } as React.CSSProperties}
-        className="absolute inset-0 overflow-y-scroll"
-      >
-        <style>{`.no-sb::-webkit-scrollbar{display:none}`}</style>
-        {/* Top padding */}
-        {Array.from({ length: padCount }).map((_, i) => (
-          <div key={`t${i}`} style={{ height: ITEM_H, scrollSnapAlign: "center" }} />
-        ))}
-        {items.map((item, i) => (
-          <div
-            key={i}
-            onClick={() => goTo(i)}
-            style={{ height: ITEM_H, scrollSnapAlign: "center" }}
-            className="flex items-center justify-center cursor-pointer select-none"
-          >
-            <span style={{
-              color: i === selectedIndex ? "#1d4ed8" : Math.abs(i - selectedIndex) === 1 ? "#64748b" : "#cbd5e1",
-              fontWeight: i === selectedIndex ? 600 : 400,
-              fontSize: i === selectedIndex ? "15px" : "13px",
-              transition: "color 0.1s, font-size 0.1s",
-            }}>
-              {item}
-            </span>
-          </div>
-        ))}
-        {/* Bottom padding */}
-        {Array.from({ length: padCount }).map((_, i) => (
-          <div key={`b${i}`} style={{ height: ITEM_H, scrollSnapAlign: "center" }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Time Scroll Picker ──────────────────────────────────────────────────────
-
-interface TimePickerProps {
-  hour: number;       // 1–12
-  minute: number;     // 0–59
-  period: "AM" | "PM";
-  onHourChange: (h: number) => void;
-  onMinuteChange: (m: number) => void;
-  onPeriodChange: (p: "AM" | "PM") => void;
-}
-
-function TimePicker({ hour, minute, period, onHourChange, onMinuteChange, onPeriodChange }: TimePickerProps) {
-  const hours = Array.from({ length: 12 }, (_, i) => String(i + 1));
-  const minutes = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
-
-  return (
-    <div className="flex items-center gap-3">
-      {/* Hour column */}
-      <div className="flex flex-col items-center gap-1">
-        <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Hr</span>
-        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-          <WheelColumn
-            items={hours}
-            selectedIndex={hour - 1}
-            onChange={(i) => onHourChange(i + 1)}
-            width={56}
-          />
-        </div>
-      </div>
-
-      {/* Colon separator */}
-      <span className="text-xl text-slate-300 mt-5 select-none">:</span>
-
-      {/* Minute column */}
-      <div className="flex flex-col items-center gap-1">
-        <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Min</span>
-        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
-          <WheelColumn
-            items={minutes}
-            selectedIndex={minute}
-            onChange={onMinuteChange}
-            width={64}
-          />
-        </div>
-      </div>
-
-      {/* AM / PM segmented toggle */}
-      <div className="flex flex-col items-center gap-1 mt-5">
-        <div className="flex flex-col border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-          {(["AM", "PM"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => onPeriodChange(p)}
-              className={`px-5 py-[19px] text-sm font-medium transition-colors leading-none ${
-                period === p
-                  ? "bg-blue-600 text-white"
-                  : "bg-white text-slate-500 hover:bg-slate-50"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
@@ -204,12 +28,18 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Time picker state
-  const [hour, setHour] = useState(9);
-  const [minute, setMinute] = useState(0);
-  const [period, setPeriod] = useState<"AM" | "PM">("AM");
+  const [startTime, setStartTime] = useState("");
 
-  const formattedTime = `${hour}:${String(minute).padStart(2, "0")} ${period}`;
+  // Accepts "H:MM AM/PM" — e.g. "9:00 AM", "12:30 pm", "1:05PM"
+  const TIME_RE = /^(0?[1-9]|1[0-2]):[0-5][0-9]\s?(am|pm)$/i;
+  const isTimeValid = TIME_RE.test(startTime.trim());
+  const timeNormalized = isTimeValid
+    ? (() => {
+        const m = startTime.trim().match(/^(0?[1-9]|1[0-2]):([0-5][0-9])\s?(am|pm)$/i)!;
+        return `${parseInt(m[1], 10)}:${m[2]} ${m[3].toUpperCase()}`;
+      })()
+    : "";
+  const formattedTime = timeNormalized;
 
   useEffect(() => {
     setLoading(true);
@@ -299,7 +129,7 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
     }
   };
 
-  const canComplete = classroomName.trim() && students.length > 0;
+  const canComplete = classroomName.trim() && students.length > 0 && isTimeValid;
 
   if (mode === "select") {
     return (
@@ -449,24 +279,25 @@ export function ClassroomSetup({ onComplete }: ClassroomSetupProps) {
 
           {/* Start Time */}
           <div>
-            <label className="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
+            <label className="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">
               Start Time
             </label>
-            <div className="flex items-center gap-6 p-5 border border-slate-200 rounded-lg bg-slate-50">
-              <TimePicker
-                hour={hour}
-                minute={minute}
-                period={period}
-                onHourChange={setHour}
-                onMinuteChange={setMinute}
-                onPeriodChange={setPeriod}
-              />
-              <div className="flex-1 pl-6 border-l border-slate-200">
-                <p className="text-xs text-slate-400 uppercase tracking-wider mb-1">Selected</p>
-                <p className="text-2xl font-semibold text-slate-900 tracking-tight">{formattedTime}</p>
-                <p className="text-xs text-slate-400 mt-1">Scroll · tap AM/PM to toggle</p>
-              </div>
-            </div>
+            <input
+              type="text"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              placeholder="e.g., 9:00 AM"
+              className={`w-full px-4 py-3 border rounded-lg text-slate-900 placeholder:text-slate-300 focus:outline-none focus:ring-1 transition-colors text-sm ${
+                startTime.length > 0 && !isTimeValid
+                  ? "border-red-300 focus:border-red-500 focus:ring-red-500"
+                  : "border-slate-200 focus:border-slate-900 focus:ring-slate-900"
+              }`}
+            />
+            {startTime.length > 0 && !isTimeValid && (
+              <p className="mt-1.5 text-xs text-red-500">
+                Use the format H:MM AM/PM (e.g., 9:00 AM, 12:30 PM).
+              </p>
+            )}
           </div>
 
           {/* Students */}

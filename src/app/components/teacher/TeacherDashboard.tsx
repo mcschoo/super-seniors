@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
 import { Clock } from "lucide-react";
 import { useNavigate } from "react-router";
-import { io } from "socket.io-client";
 import { AttendanceView, type Student } from "./AttendanceView";
 import { AnalyticsView } from "./AnalyticsView";
 import { CodeDisplay } from "./CodeDisplay";
-import { api, API_BASE } from "../../lib/api";
+import { api } from "../../lib/api";
 
 type Tab = "attendance" | "code" | "analytics";
 
@@ -38,28 +37,6 @@ export function TeacherDashboard({ sessionId, classroomId, classroomName, regist
       .catch(() => {});
   }, [sessionId]);
 
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token || !sessionId) return;
-    const s = io(API_BASE, { path: "/ws", auth: { token }, transports: ["websocket"] });
-    s.on("connect", () => s.emit("session:join", { sessionId }));
-    s.on("attendance:update", (p: { id: string; name: string; studentId?: string; status: "attending" | "not-attending"; timestamp?: string }) => {
-      setStudents((prev) => {
-        const exists = prev.some((x) => x.id === p.id);
-        if (!exists) return [...prev, { id: p.id, name: p.name, studentId: p.studentId, status: p.status, timestamp: p.timestamp }];
-        return prev.map((x) => x.id === p.id ? { ...x, status: p.status, timestamp: p.timestamp } : x);
-      });
-    });
-    s.on("code:regenerated", (p: { codeSequence: number[]; expiresAt: string }) => {
-      setCodeSequence(p.codeSequence);
-      setCodeExpiresAt(p.expiresAt);
-    });
-    return () => {
-      s.emit("session:leave", { sessionId });
-      s.disconnect();
-    };
-  }, [sessionId]);
-
   const handleStatusChange = async (studentId: string, newStatus: "attending" | "not-attending") => {
     setStudents((prev) =>
       prev.map((s) =>
@@ -84,6 +61,12 @@ export function TeacherDashboard({ sessionId, classroomId, classroomName, regist
       setError(err instanceof Error ? err.message : "Failed to regenerate code");
     }
   };
+
+  useEffect(() => {
+    if (!sessionId) return;
+    const id = setInterval(() => { regenerateCode(); }, 20_000);
+    return () => clearInterval(id);
+  }, [sessionId]);
 
   const handleExit = async () => {
     try {
